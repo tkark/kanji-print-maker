@@ -276,8 +276,9 @@ export const PrintSheetPreview: React.FC<PrintSheetPreviewProps> = ({
   const [scale, setScale] = useState(1);
 
   const isLandscape = sheet.layout.orientation === 'landscape';
-  const sheetWidthPx = isLandscape ? 1047 : 718; // 約277mm / 190mm (96dpi相当)
-  const sheetHeightPx = isLandscape ? 718 : 1047;
+  // 1mm ≒ 3.7795px (96dpi) に合わせて実寸幅・高さを算出
+  const sheetWidthPx = isLandscape ? 1059 : 734; // 280mm / 194mm
+  const sheetHeightPx = isLandscape ? 681 : 998; // 180mm / 264mm
   const pageCount = sheet.layout.includeAnswerSheet ? 2 : 1;
   const gapPx = 24;
   const totalHeightPx = pageCount * sheetHeightPx + (pageCount - 1) * gapPx;
@@ -299,7 +300,7 @@ export const PrintSheetPreview: React.FC<PrintSheetPreviewProps> = ({
     const updateScale = () => {
       if (!containerRef.current) return;
       const availableWidth = containerRef.current.clientWidth - 16;
-      const nextScale = Math.min(1, Math.max(0.3, availableWidth / sheetWidthPx));
+      const nextScale = Math.min(1, Math.max(0.25, availableWidth / sheetWidthPx));
       setScale(nextScale);
     };
     updateScale();
@@ -311,21 +312,26 @@ export const PrintSheetPreview: React.FC<PrintSheetPreviewProps> = ({
     <div
       ref={containerRef}
       className="print-preview-outer w-full overflow-hidden py-2"
-      style={{
-        height: scale < 1 ? `${Math.ceil(totalHeightPx * scale) + 16}px` : undefined,
-      }}
     >
       <div
-        className="print-preview-scaler origin-top mx-auto flex flex-col gap-6 items-center"
+        className="print-preview-box mx-auto"
         style={{
-          transform: scale < 1 ? `scale(${scale})` : undefined,
-          width: scale < 1 ? `${sheetWidthPx}px` : undefined,
+          width: scale < 1 ? `${Math.floor(sheetWidthPx * scale)}px` : undefined,
+          height: scale < 1 ? `${Math.ceil(totalHeightPx * scale)}px` : undefined,
         }}
       >
-        <SheetPage sheet={sheet} isAnswerSheet={false} />
-        {sheet.layout.includeAnswerSheet && (
-          <SheetPage sheet={sheet} isAnswerSheet={true} />
-        )}
+        <div
+          className="print-preview-scaler origin-top-left flex flex-col gap-6 items-center"
+          style={{
+            transform: scale < 1 ? `scale(${scale})` : undefined,
+            width: scale < 1 ? `${sheetWidthPx}px` : undefined,
+          }}
+        >
+          <SheetPage sheet={sheet} isAnswerSheet={false} />
+          {sheet.layout.includeAnswerSheet && (
+            <SheetPage sheet={sheet} isAnswerSheet={true} />
+          )}
+        </div>
       </div>
     </div>
   );

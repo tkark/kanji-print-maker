@@ -174,8 +174,10 @@
     padding: 0 !important;
   }
 
-  .print-preview-outer {
+  .print-preview-outer,
+  .print-preview-box {
     display: block !important;
+    width: auto !important;
     height: auto !important;
     overflow: visible !important;
     padding: 0 !important;
