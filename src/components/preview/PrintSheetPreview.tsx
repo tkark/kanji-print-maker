@@ -31,8 +31,8 @@ const SheetPage: React.FC<{
   // A4余白5mm・プリンタドライバの最小余白を考慮しつつマス目サイズを維持する安全高さ
   const pageWidthMm = isLandscape ? 280 : 194;
   const pageHeightMm = isLandscape ? 180 : 264;
-  // ヘッダー拡大に合わせて本体エリアの高さを調整
-  const bodyHeightMm = isLandscape ? 154 : 238;
+  // ヘッダーを元サイズに戻した分の本体エリア高さ
+  const bodyHeightMm = isLandscape ? 158 : 242;
 
   // 2段組み時の問題分割
   const splitIndex =
@@ -90,7 +90,7 @@ const SheetPage: React.FC<{
                       >
                         {seg.text}
                         <span
-                          className="absolute text-rose-600 font-bold leading-none whitespace-nowrap pointer-events-none"
+                          className="absolute text-rose-300 font-medium leading-none whitespace-nowrap pointer-events-none"
                           style={{
                             left: '100%',
                             top: '50%',
@@ -111,7 +111,7 @@ const SheetPage: React.FC<{
                     >
                       {seg.text}
                       <span
-                        className="absolute text-rose-600 font-bold leading-none whitespace-nowrap pointer-events-none"
+                        className="absolute text-rose-300 font-medium leading-none whitespace-nowrap pointer-events-none"
                         style={{
                           bottom: '100%',
                           left: '50%',
@@ -175,34 +175,34 @@ const SheetPage: React.FC<{
     >
       {/* ヘッダー（タイトル・名前・日付・点数欄） */}
       <header
-        className="border-b-2 border-slate-800 pb-1.5 mb-2 flex flex-wrap items-end justify-between gap-3"
-        style={{ minHeight: '18mm' }}
+        className="border-b-2 border-slate-800 pb-1 mb-1.5 flex flex-wrap items-end justify-between gap-2"
+        style={{ minHeight: '14mm' }}
       >
         <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl font-bold tracking-wide text-slate-900 leading-tight">
+          <div className="flex items-center gap-2">
+            <h1 className="text-lg font-bold tracking-wide text-slate-900">
               {sheet.title}
             </h1>
             {isAnswerSheet && (
-              <span className="px-2.5 py-0.5 rounded bg-rose-600 text-white text-sm font-bold">
+              <span className="px-2 py-0.5 rounded bg-rose-600 text-white text-xs font-bold">
                 解答
               </span>
             )}
           </div>
-          <p className="text-sm text-slate-600 mt-0.5">
+          <p className="text-[10px] text-slate-500">
             対象: {getGradeLabel(sheet.grade)} ／ 全{questions.length}問
           </p>
         </div>
 
         {layout.showHeaderMeta && (
-          <div className="flex items-center gap-5 text-base text-slate-800">
-            <div className="border-b border-slate-400 pb-0.5 min-w-[28mm]">
+          <div className="flex items-center gap-4 text-xs text-slate-800">
+            <div className="border-b border-slate-400 pb-0.5 min-w-[24mm]">
               月　日
             </div>
-            <div className="border-b border-slate-400 pb-0.5 min-w-[48mm]">
+            <div className="border-b border-slate-400 pb-0.5 min-w-[42mm]">
               なまえ：
             </div>
-            <div className="border border-slate-700 px-3 py-1 rounded-xs min-w-[26mm] text-center font-semibold">
+            <div className="border border-slate-700 px-2.5 py-1 rounded-xs min-w-[22mm] text-center font-semibold">
               　　／ {questions.length}
             </div>
           </div>

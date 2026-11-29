@@ -188,29 +188,29 @@ export function calculatePrintLayoutMetrics(
   direction: WritingDirection,
   orientation: 'portrait' | 'landscape'
 ): PrintLayoutMetrics {
-  // 10問を超えたら2段組みにしつつ、余白を削って書き取りマス目を約1.5倍のサイズで確保する
+  // 10問を超えたら2段組みにしつつ、マス目サイズと問題文の視認性（約2倍の文字サイズ）を確保する
   if (direction === 'vertical') {
     if (orientation === 'landscape') {
       if (questionCount <= 10) {
         return {
           columns: 1,
           boxSizeMm: 16,
-          fontSizePt: 12,
-          rubyFontSizePt: 6.5,
+          fontSizePt: 20,
+          rubyFontSizePt: 9.5,
           readingBoxWidthMm: 7.5,
           readingBoxLengthMm: 28,
-          rowGapMm: 2,
+          rowGapMm: 1.5,
         };
       }
       // A4横・11問以上：上下2段組み
       return {
         columns: 2,
         boxSizeMm: 13,
-        fontSizePt: 10,
-        rubyFontSizePt: 5.5,
+        fontSizePt: 15,
+        rubyFontSizePt: 7.5,
         readingBoxWidthMm: 6.5,
         readingBoxLengthMm: 24,
-        rowGapMm: 1,
+        rowGapMm: 0.5,
       };
     }
     // A4縦・縦書き
@@ -218,19 +218,19 @@ export function calculatePrintLayoutMetrics(
       return {
         columns: 1,
         boxSizeMm: 16.5,
-        fontSizePt: 12,
-        rubyFontSizePt: 6.5,
+        fontSizePt: 22,
+        rubyFontSizePt: 10.5,
         readingBoxWidthMm: 8,
         readingBoxLengthMm: 32,
-        rowGapMm: 2,
+        rowGapMm: 1.5,
       };
     }
     if (questionCount <= 10) {
       return {
         columns: 1,
         boxSizeMm: 14,
-        fontSizePt: 11,
-        rubyFontSizePt: 6,
+        fontSizePt: 20,
+        rubyFontSizePt: 9.5,
         readingBoxWidthMm: 7,
         readingBoxLengthMm: 28,
         rowGapMm: 0.5,
@@ -240,8 +240,8 @@ export function calculatePrintLayoutMetrics(
     return {
       columns: 2,
       boxSizeMm: 13.5,
-      fontSizePt: 10,
-      rubyFontSizePt: 5.5,
+      fontSizePt: 17,
+      rubyFontSizePt: 8.5,
       readingBoxWidthMm: 6.5,
       readingBoxLengthMm: 24,
       rowGapMm: 0.5,
@@ -254,11 +254,11 @@ export function calculatePrintLayoutMetrics(
     return {
       columns: useTwoCols ? 2 : 1,
       boxSizeMm: useTwoCols ? 13.5 : 16,
-      fontSizePt: useTwoCols ? 10.5 : 11.5,
-      rubyFontSizePt: 6,
+      fontSizePt: useTwoCols ? 17 : 21,
+      rubyFontSizePt: useTwoCols ? 8.5 : 10,
       readingBoxWidthMm: 7.5,
       readingBoxLengthMm: 28,
-      rowGapMm: useTwoCols ? 1.5 : 2.5,
+      rowGapMm: useTwoCols ? 1 : 2,
     };
   }
 
@@ -267,11 +267,11 @@ export function calculatePrintLayoutMetrics(
   return {
     columns: useTwoCols ? 2 : 1,
     boxSizeMm: useTwoCols ? 13 : 15,
-    fontSizePt: useTwoCols ? 10 : 11.5,
-    rubyFontSizePt: 6,
+    fontSizePt: useTwoCols ? 16 : 20,
+    rubyFontSizePt: useTwoCols ? 8 : 9.5,
     readingBoxWidthMm: 7.5,
     readingBoxLengthMm: useTwoCols ? 24 : 30,
-    rowGapMm: useTwoCols ? 1.5 : 2.5,
+    rowGapMm: useTwoCols ? 1 : 2,
   };
 }
 

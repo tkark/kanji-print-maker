@@ -54,7 +54,7 @@ export const InlineWritingBoxes: React.FC<InlineWritingBoxesProps> = ({
           {chars.map((ch, idx) => (
             <span key={idx} className="kanji-box-cell" style={boxStyle}>
               {showAnswer && (
-                <span className="relative z-10 font-bold text-rose-600 leading-none">
+                <span className="relative z-10 font-medium text-rose-300 leading-none">
                   {ch}
                 </span>
               )}
