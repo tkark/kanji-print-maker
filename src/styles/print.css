@@ -1,0 +1,209 @@
+/* ==========================================================================
+   印刷用レイアウト・インラインマス目・@media print スタイル
+   ========================================================================== */
+
+/* 印刷シート基本定義 */
+.print-sheet {
+  background-color: #ffffff;
+  color: #111827;
+  box-sizing: border-box;
+  font-family: "Klee One", "BIZ UDPMincho", "Yu Mincho", "Hiragino Mincho ProN", serif;
+}
+
+/* 縦書き（vertical-rl）モード */
+.print-writing-vertical {
+  writing-mode: vertical-rl;
+  -webkit-writing-mode: vertical-rl;
+  text-orientation: mixed;
+}
+
+/* 横書き（horizontal-tb）モード */
+.print-writing-horizontal {
+  writing-mode: horizontal-tb;
+}
+
+/* 縦書き時の問題番号 (1) 等を正立（縦中横）表示にする */
+.question-number-vertical {
+  text-combine-upright: all;
+  -webkit-text-combine: horizontal;
+  display: inline-block;
+  margin-bottom: 2px;
+}
+
+/* 読み問題の傍線（縦書き時は右傍線、横書き時は下線） */
+.reading-target-vertical {
+  border-right: 1.5px solid #1e293b;
+  padding-right: 2px;
+}
+
+.reading-target-horizontal {
+  border-bottom: 1.5px solid #1e293b;
+  padding-bottom: 1px;
+}
+
+/* 縦書き用インライン書き取りマス目ラッパー
+   内部の writing-mode を horizontal-tb にリセットし、物理座標で確実に配置する */
+.inline-writing-wrapper-vertical {
+  writing-mode: horizontal-tb;
+  -webkit-writing-mode: horizontal-tb;
+  display: inline-flex;
+  flex-direction: row-reverse; /* 右側にルビ、左側にマス目群 */
+  align-items: center;
+  vertical-align: middle;
+  margin-top: 2px;
+  margin-bottom: 2px;
+}
+
+/* 横書き用インライン書き取りマス目ラッパー */
+.inline-writing-wrapper-horizontal {
+  writing-mode: horizontal-tb;
+  display: inline-flex;
+  flex-direction: column; /* 上側にルビ、下側にマス目群 */
+  align-items: center;
+  vertical-align: middle;
+  margin-left: 2px;
+  margin-right: 2px;
+}
+
+/* マス目1文字分の正方形セル（十字破線ガイド付き） */
+.kanji-box-cell {
+  position: relative;
+  border: 1px solid #1e293b;
+  background-color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+/* 縦方向の十字リーダー線 */
+.kanji-box-cell::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  border-left: 0.75px dashed #cbd5e1;
+  pointer-events: none;
+}
+
+/* 横方向の十字リーダー線 */
+.kanji-box-cell::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  border-top: 0.75px dashed #cbd5e1;
+  pointer-events: none;
+}
+
+/* 縦書き時のマス目群（上から下に縦並び） */
+.kanji-boxes-group-vertical {
+  display: flex;
+  flex-direction: column;
+}
+.kanji-boxes-group-vertical .kanji-box-cell + .kanji-box-cell {
+  border-top: none;
+}
+
+/* 横書き時のマス目群（左から右に横並び） */
+.kanji-boxes-group-horizontal {
+  display: flex;
+  flex-direction: row;
+}
+.kanji-boxes-group-horizontal .kanji-box-cell + .kanji-box-cell {
+  border-left: none;
+}
+
+/* 書き取りルビ（マス目横に均等配置） */
+.kanji-box-ruby-vertical {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  writing-mode: vertical-rl;
+  -webkit-writing-mode: vertical-rl;
+  line-height: 1.1;
+  color: #334155;
+  padding-left: 1.5px;
+  white-space: nowrap;
+}
+
+.kanji-box-ruby-horizontal {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  writing-mode: horizontal-tb;
+  line-height: 1.1;
+  color: #334155;
+  padding-bottom: 1.5px;
+  white-space: nowrap;
+}
+
+/* 解答シートの改ページ（印刷時のみ適用） */
+@media print {
+  .answer-sheet-page {
+    break-before: page;
+    page-break-before: always;
+  }
+
+  /* 背景色・罫線・赤字解答の強制印刷 */
+  * {
+    print-color-adjust: exact !important;
+    -webkit-print-color-adjust: exact !important;
+  }
+
+  /* 画面操作UIを完全に非表示 */
+  .no-print {
+    display: none !important;
+  }
+
+  /* スマホ向け縮小プレビューや固定高さを解除し空白ページを防ぐ */
+  html,
+  body,
+  #root,
+  .app-root,
+  .app-main {
+    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .print-preview-outer {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .print-preview-scaler {
+    display: block !important;
+    transform: none !important;
+    width: auto !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .print-sheet {
+    display: block !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    overflow: hidden !important;
+    box-shadow: none !important;
+    border: none !important;
+    margin: 0 !important;
+  }
+
+  .print-sheet:last-child {
+    break-after: avoid !important;
+    page-break-after: avoid !important;
+  }
+}

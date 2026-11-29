@@ -1,0 +1,12 @@
+@import "tailwindcss";
+@import "./styles/print.css";
+
+/* アプリケーション全体のベースフォント設定 */
+body {
+  font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif;
+}
+
+/* 漢字テスト印刷用フォント（教科書体に近い Klee One / BIZ UDPMincho） */
+.font-kanji-print {
+  font-family: "Klee One", "BIZ UDPMincho", "Yu Mincho", "Hiragino Mincho ProN", serif;
+}
