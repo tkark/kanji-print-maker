@@ -31,6 +31,7 @@ import {
 import {
   generateKanjiQuestions,
   regenerateSingleQuestion,
+  type GenerationProgress,
 } from './services/gemini';
 import { ToastContainer, type ToastMessage } from './components/common/Toast';
 import { CreateTestTab } from './components/input/CreateTestTab';
@@ -69,6 +70,8 @@ export function App() {
   const [draftItems, setDraftItems] = useState<KanjiInputItem[]>(DEFAULT_ITEMS);
 
   const [isGenerating, setIsGenerating] = useState(false);
+  const [generationProgress, setGenerationProgress] =
+    useState<GenerationProgress | null>(null);
   const [regeneratingId, setRegeneratingId] = useState<string | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
   const [regenError, setRegenError] = useState<string | null>(null);
@@ -132,6 +135,11 @@ export function App() {
 
     setCreateError(null);
     setIsGenerating(true);
+    setGenerationProgress({
+      phase: 'connecting',
+      completedCount: 0,
+      totalCount: validItems.length,
+    });
     try {
       const questions = await generateKanjiQuestions({
         apiKey: settings.apiKey,
@@ -142,6 +150,7 @@ export function App() {
         blendLevel: draftBlendLevel,
         familyMembers: settings.familyMembers,
         sharedTopics: settings.sharedTopics,
+        onProgress: (progress) => setGenerationProgress(progress),
       });
 
       const newSheet: KanjiTestSheet = {
@@ -169,6 +178,7 @@ export function App() {
       setCreateError(msg);
     } finally {
       setIsGenerating(false);
+      setGenerationProgress(null);
     }
   };
 
@@ -399,6 +409,7 @@ export function App() {
             blendLevel={draftBlendLevel}
             onChangeBlendLevel={setDraftBlendLevel}
             isGenerating={isGenerating}
+            generationProgress={generationProgress}
             errorMessage={createError}
             onClearError={() => setCreateError(null)}
             onGenerate={handleGenerateTest}

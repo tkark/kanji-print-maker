@@ -18,6 +18,7 @@ import type {
   RubyMode,
   UserSettings,
 } from '../../types';
+import type { GenerationProgress } from '../../services/gemini';
 import {
   createDefaultTestTitle,
   generateId,
@@ -37,6 +38,7 @@ interface CreateTestTabProps {
   blendLevel: FamilyBlendLevel;
   onChangeBlendLevel: (level: FamilyBlendLevel) => void;
   isGenerating: boolean;
+  generationProgress: GenerationProgress | null;
   errorMessage: string | null;
   onClearError: () => void;
   onGenerate: () => void;
@@ -59,6 +61,7 @@ export const CreateTestTab: React.FC<CreateTestTabProps> = ({
   blendLevel,
   onChangeBlendLevel,
   isGenerating,
+  generationProgress,
   errorMessage,
   onClearError,
   onGenerate,
@@ -391,6 +394,57 @@ export const CreateTestTab: React.FC<CreateTestTabProps> = ({
         </div>
       )}
 
+      {/* ストリーミング生成進捗パネル */}
+      {isGenerating && generationProgress && (
+        <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-4 space-y-2.5 shadow-xs">
+          <div className="flex items-center justify-between text-xs font-bold text-indigo-900">
+            <span className="inline-flex items-center gap-1.5">
+              <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
+              {generationProgress.phase === 'connecting'
+                ? 'AIサーバーへ接続中...'
+                : generationProgress.phase === 'retrying'
+                  ? `サーバー混雑のため ${generationProgress.retryWaitSec ?? 3}秒後に再試行します（${generationProgress.retryAttempt}/${generationProgress.maxRetries}回目）...`
+                  : generationProgress.completedCount === 0
+                    ? '問題文を作成し始めています...'
+                    : `問題を生成中（${generationProgress.completedCount} / ${generationProgress.totalCount} 問完了）`}
+            </span>
+            <span>
+              {Math.round(
+                (generationProgress.completedCount /
+                  Math.max(1, generationProgress.totalCount)) *
+                  100
+              )}
+              %
+            </span>
+          </div>
+
+          <div className="w-full h-2 bg-indigo-100 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-indigo-600 transition-all duration-300"
+              style={{
+                width: `${Math.max(
+                  generationProgress.phase === 'streaming' ? 8 : 3,
+                  Math.round(
+                    (generationProgress.completedCount /
+                      Math.max(1, generationProgress.totalCount)) *
+                      100
+                  )
+                )}%`,
+              }}
+            />
+          </div>
+
+          {generationProgress.latestKanji && generationProgress.latestSentence && (
+            <p className="text-xs text-indigo-800 bg-white/80 rounded-xl px-3 py-2 border border-indigo-100 truncate">
+              <span className="font-bold mr-1.5">
+                [{generationProgress.latestKanji}]
+              </span>
+              {generationProgress.latestSentence}
+            </p>
+          )}
+        </div>
+      )}
+
       {/* 生成ボタン */}
       <div className="sticky bottom-20 sm:bottom-4 z-10">
         <button
@@ -402,7 +456,9 @@ export const CreateTestTab: React.FC<CreateTestTabProps> = ({
           {isGenerating ? (
             <>
               <Loader2 className="w-5 h-5 animate-spin" />
-              AIが問題を生成中...（{validCount}問）
+              {generationProgress && generationProgress.completedCount > 0
+                ? `生成中...（${generationProgress.completedCount}/${validCount}問）`
+                : `AIが問題を生成中...（${validCount}問）`}
             </>
           ) : (
             <>

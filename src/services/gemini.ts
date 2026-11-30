@@ -10,6 +10,7 @@ import type {
 import {
   generateId,
   getGradeLabel,
+  joinSegmentsText,
   katakanaToHiragana,
 } from '../utils/kanjiUtils';
 
@@ -19,6 +20,30 @@ import {
 
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 const REQUEST_TIMEOUT_MS = 90000;
+const MAX_RETRIES = 3;
+const BASE_RETRY_DELAY_MS = 2000;
+
+/** リトライ可能なHTTPステータスか判定する（429混雑・5xx一時障害） */
+function isRetryableStatus(status: number): boolean {
+  return status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
+}
+
+/** 指数バックオフ＋ジッターの待機時間(ms)を算出する */
+function calculateBackoffMs(attempt: number, retryAfterHeader: string | null): number {
+  if (retryAfterHeader) {
+    const seconds = Number(retryAfterHeader);
+    if (!Number.isNaN(seconds) && seconds > 0) {
+      return Math.min(seconds * 1000, 30000);
+    }
+  }
+  const jitter = Math.floor(Math.random() * 1000);
+  return BASE_RETRY_DELAY_MS * Math.pow(2, attempt) + jitter;
+}
+
+/** 指定ミリ秒待機する */
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 /** 問題生成APIのレスポンス要素型 */
 interface GeminiGeneratedQuestionRaw {
@@ -189,9 +214,9 @@ async function handleGeminiHttpError(res: Response): Promise<never> {
       `指定されたモデル名が見つかりません（ステータス 404）。設定タブのモデル名をご確認ください。${detail}`
     );
   }
-  if (res.status === 429) {
+  if (res.status === 429 || res.status === 503) {
     throw new Error(
-      `APIの利用制限（レート制限）に達しました（ステータス 429）。少し時間を置いてから再度お試しください。${detail}`
+      `現在サーバーが混雑しているか、利用制限に達しています（ステータス ${res.status}）。自動リトライを行いましたが解消しなかったため、少し時間を置いてから再度お試しください。${detail}`
     );
   }
   throw new Error(
@@ -274,6 +299,17 @@ function normalizeGeneratedQuestion(
   };
 }
 
+export interface GenerationProgress {
+  phase: 'connecting' | 'retrying' | 'streaming';
+  completedCount: number;
+  totalCount: number;
+  latestKanji?: string;
+  latestSentence?: string;
+  retryAttempt?: number;
+  maxRetries?: number;
+  retryWaitSec?: number;
+}
+
 export interface GenerateQuestionsParams {
   apiKey: string;
   modelName: string;
@@ -284,10 +320,72 @@ export interface GenerateQuestionsParams {
   familyMembers: FamilyMember[];
   sharedTopics: string[];
   extraHint?: string;
+  onProgress?: (progress: GenerationProgress) => void;
 }
 
 /**
- * 複数のターゲット漢字から問題リストを一括生成する
+ * ストリーミング中の JSON テキストから完成済みの問題オブジェクト（{...}）を順次抽出する
+ */
+function extractCompletedQuestionObjects(
+  jsonBuffer: string,
+  alreadyExtractedCount: number
+): GeminiGeneratedQuestionRaw[] {
+  const arrStart = jsonBuffer.indexOf('[');
+  if (arrStart < 0) return [];
+
+  const results: GeminiGeneratedQuestionRaw[] = [];
+  let inString = false;
+  let escaped = false;
+  let depth = 0;
+  let objStart = -1;
+  let foundCount = 0;
+
+  for (let i = arrStart + 1; i < jsonBuffer.length; i++) {
+    const ch = jsonBuffer[i];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (ch === '\\' && inString) {
+      escaped = true;
+      continue;
+    }
+    if (ch === '"') {
+      inString = !inString;
+      continue;
+    }
+    if (inString) continue;
+
+    if (ch === '{') {
+      if (depth === 0) {
+        objStart = i;
+      }
+      depth++;
+    } else if (ch === '}') {
+      depth--;
+      if (depth === 0 && objStart >= 0) {
+        if (foundCount >= alreadyExtractedCount) {
+          const slice = jsonBuffer.slice(objStart, i + 1);
+          try {
+            const parsedObj = JSON.parse(slice) as GeminiGeneratedQuestionRaw;
+            results.push(parsedObj);
+          } catch {
+            // 不完全または解析不能な断片はスキップし、最終パースに委ねる
+          }
+        }
+        foundCount++;
+        objStart = -1;
+      }
+    } else if (ch === ']' && depth === 0) {
+      break;
+    }
+  }
+
+  return results;
+}
+
+/**
+ * 複数のターゲット漢字から問題リストを一括生成する（SSEストリーミング＋進捗通知対応）
  */
 export async function generateKanjiQuestions(
   params: GenerateQuestionsParams
@@ -303,7 +401,7 @@ export async function generateKanjiQuestions(
   }
 
   const model = params.modelName.trim() || 'gemini-4-hydrogen';
-  const url = `${GEMINI_API_BASE}/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+  const url = `${GEMINI_API_BASE}/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(key)}`;
 
   const systemInstruction = buildSystemInstruction(
     params.grade,
@@ -327,34 +425,191 @@ export async function generateKanjiQuestions(
     .filter(Boolean)
     .join('\n\n');
 
-  const res = await fetchWithTimeout(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      systemInstruction: {
-        parts: [{ text: systemInstruction }],
-      },
-      contents: [
-        {
-          role: 'user',
-          parts: [{ text: userPrompt }],
-        },
-      ],
-      generationConfig: {
-        responseMimeType: 'application/json',
-        responseSchema: QUESTION_RESPONSE_SCHEMA,
-        temperature: 0.7,
-      },
-    }),
+  params.onProgress?.({
+    phase: 'connecting',
+    completedCount: 0,
+    totalCount: params.items.length,
   });
 
-  if (!res.ok) {
+  // 無通信タイムアウト（チャンク受信のたびに延長）＋ 指数バックオフ付きリトライ
+  let res: Response | null = null;
+  let timeoutTimer: ReturnType<typeof setTimeout> | null = null;
+  let controller = new AbortController();
+
+  const resetTimeout = () => {
+    if (timeoutTimer) clearTimeout(timeoutTimer);
+    timeoutTimer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  };
+
+  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    controller = new AbortController();
+    resetTimeout();
+
+    try {
+      res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: systemInstruction }],
+          },
+          contents: [
+            {
+              role: 'user',
+              parts: [{ text: userPrompt }],
+            },
+          ],
+          generationConfig: {
+            responseMimeType: 'application/json',
+            responseSchema: QUESTION_RESPONSE_SCHEMA,
+            temperature: 0.7,
+          },
+        }),
+      });
+    } catch (err) {
+      if (timeoutTimer) clearTimeout(timeoutTimer);
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        if (attempt < MAX_RETRIES) {
+          const waitMs = calculateBackoffMs(attempt, null);
+          params.onProgress?.({
+            phase: 'retrying',
+            completedCount: 0,
+            totalCount: params.items.length,
+            retryAttempt: attempt + 1,
+            maxRetries: MAX_RETRIES,
+            retryWaitSec: Math.ceil(waitMs / 1000),
+          });
+          await sleep(waitMs);
+          continue;
+        }
+        throw new Error(
+          'Gemini API への通信がタイムアウトしました（90秒）。問題数を減らすか、通信環境をご確認のうえ再試行してください。'
+        );
+      }
+      if (attempt < MAX_RETRIES) {
+        const waitMs = calculateBackoffMs(attempt, null);
+        params.onProgress?.({
+          phase: 'retrying',
+          completedCount: 0,
+          totalCount: params.items.length,
+          retryAttempt: attempt + 1,
+          maxRetries: MAX_RETRIES,
+          retryWaitSec: Math.ceil(waitMs / 1000),
+        });
+        await sleep(waitMs);
+        continue;
+      }
+      throw new Error(
+        'Gemini API へ接続できませんでした。ネットワーク接続をご確認ください。'
+      );
+    }
+
+    if (res.ok) {
+      break;
+    }
+
+    if (timeoutTimer) clearTimeout(timeoutTimer);
+    if (isRetryableStatus(res.status) && attempt < MAX_RETRIES) {
+      const waitMs = calculateBackoffMs(
+        attempt,
+        res.headers.get('Retry-After')
+      );
+      params.onProgress?.({
+        phase: 'retrying',
+        completedCount: 0,
+        totalCount: params.items.length,
+        retryAttempt: attempt + 1,
+        maxRetries: MAX_RETRIES,
+        retryWaitSec: Math.ceil(waitMs / 1000),
+      });
+      await sleep(waitMs);
+      continue;
+    }
+
     await handleGeminiHttpError(res);
   }
 
-  const data = await res.json();
-  const textContent = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (typeof textContent !== 'string' || !textContent.trim()) {
+  if (!res || !res.body) {
+    if (timeoutTimer) clearTimeout(timeoutTimer);
+    throw new Error('ストリーミング応答の読み取りに失敗しました。');
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let sseBuffer = '';
+  let accumulatedJsonText = '';
+  let completedCount = 0;
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+
+      resetTimeout();
+      sseBuffer += decoder.decode(value, { stream: true });
+
+      const lines = sseBuffer.split(/\r?\n/);
+      // 末尾の未完了行は次回チャンクへ持ち越す
+      sseBuffer = lines.pop() ?? '';
+
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith('data:')) continue;
+        const jsonPayload = trimmed.slice(5).trim();
+        if (!jsonPayload || jsonPayload === '[DONE]') continue;
+
+        try {
+          const chunk = JSON.parse(jsonPayload);
+          const partText = chunk?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (typeof partText === 'string' && partText.length > 0) {
+            accumulatedJsonText += partText;
+
+            const newlyCompleted = extractCompletedQuestionObjects(
+              accumulatedJsonText,
+              completedCount
+            );
+            if (newlyCompleted.length > 0) {
+              completedCount += newlyCompleted.length;
+              const lastRaw = newlyCompleted[newlyCompleted.length - 1];
+              const lastSentence = Array.isArray(lastRaw.segments)
+                ? joinSegmentsText(
+                    lastRaw.segments.map((s) => ({ text: String(s.text ?? '') }))
+                  )
+                : '';
+
+              params.onProgress?.({
+                phase: 'streaming',
+                completedCount: Math.min(completedCount, params.items.length),
+                totalCount: params.items.length,
+                latestKanji: lastRaw.inputKanji || lastRaw.targetKanji,
+                latestSentence: lastSentence,
+              });
+            } else if (completedCount === 0) {
+              params.onProgress?.({
+                phase: 'streaming',
+                completedCount: 0,
+                totalCount: params.items.length,
+              });
+            }
+          }
+        } catch {
+          // 個別SSEチャンクのパース失敗は無視して継続
+        }
+      }
+    }
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error(
+        'Gemini API からの応答が途絶えタイムアウトしました（90秒）。再試行してください。'
+      );
+    }
+    throw new Error('ストリーミング受信中にネットワークエラーが発生しました。');
+  } finally {
+    if (timeoutTimer) clearTimeout(timeoutTimer);
+  }
+
+  if (!accumulatedJsonText.trim()) {
     throw new Error(
       'Gemini API から有効な問題データが返却されませんでした。もう一度お試しください。'
     );
@@ -362,7 +617,7 @@ export async function generateKanjiQuestions(
 
   let parsed: GeminiBatchResponseRaw;
   try {
-    parsed = JSON.parse(textContent) as GeminiBatchResponseRaw;
+    parsed = JSON.parse(accumulatedJsonText) as GeminiBatchResponseRaw;
   } catch {
     throw new Error(
       'AIの出力をJSONとして解析できませんでした。もう一度生成をお試しください。'
